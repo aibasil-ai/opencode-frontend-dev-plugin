@@ -3,7 +3,7 @@
 //   probe（id "frontend-dev/probe"）：斜線 ID 註冊可行，原樣出現於 agent 清單，無需連字號 fallback。
 //   probe2（id "frontend-dev/probe2"）：以 baseDir 解析 content/*.md 的讀檔路徑可行，
 //     實測 system 為臨時檔內容 "probe-file-ok"，證實 import.meta.dir 指向套件 src/ 目錄。
-// orchestrator 將於後續 task 擴充本檔的回傳內容，介面不變。
+// Task 5 起三個 agent（orchestrator／developer／reviewer）全數註冊完畢，介面不變。
 
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -133,14 +133,107 @@ const reviewerPermissions: AgentDef["permissions"] = [
   { action: "shell", resource: "yarn *", effect: "allow" },
 ]
 
+// orchestrator 權限：由來源專案 V1 frontmatter「機械轉換」為 V2 規則清單，一條不少，
+// 另依 spec 5.3／6 節補跨平台與通用化規則。V1→V2 action 對照：bash→shell、task→subagent、
+// edit／skill→同名。
+// question 處理結論：V2 內建 question 工具即以「question」為權限 action（官方 V2 文件
+// permissions 的 Actions 表列 question／resource "*"；@opencode/plugin 的 permissions
+// 型別 action 為自由字串、無列舉限制），「對應 action 存在」故不適用「無對應 action 則省略」，
+// 將 V1 的「question: allow」機械轉換為一條 allow。V2 基底策略雖已允許，此條 agent 層規則
+// 可壓過使用者全域層可能存在的 question deny：工作流的 worktree 詢問、commit 審核、
+// 輪數控制與豁免清單同步全部依賴 question，不可被中斷。
+// 原版 frontmatter 共 25 條：edit／question／skill 3 條 + task 白名單 3 條
+// （"*" deny 起手 + developer／reviewer 兩條 allow）+ bash 區塊 19 條
+// （"*": ask 起手 + 18 條白名單：git 12、Windows 專屬輔助 5、npm ci 1）。
+// 轉換後共 32 條 = 機械轉換 25 條 + 跨平台補充 4 條 + 通用化補充 3 條：
+//   機械轉換 25 條中，3 條依「去敏感鐵則／spec 3.1、5.3」改寫（其餘逐字保留）：
+//     task 白名單兩條 allow 的 developer／reviewer → frontend-dev/developer／
+//     frontend-dev/reviewer（本 plugin 的 agent ID 採斜線前綴，見 spec 3.1）。
+//     "Copy-Item .env*"→"Copy-Item *"：原版寫死環境檔名；通用化後環境檔依設定檔清單
+//       可為任意檔名，放寬為 Copy-Item 前綴；用途限制由 orchestrator.md 步驟 2 內文明定
+//       （複製指令僅限依設定檔環境檔清單複製環境檔到 worktree）。
+//   跨平台補充 4 條（原版只有 Windows 指令，macOS 分支無對應白名單）：
+//     "ln -s *"：macOS 以 symlink 連結主工作區 node_modules（對應 New-Item Junction）。
+//     "rm .worktrees*"：macOS 兩步清除的第一步（只刪 symlink 本身；對應 cmd /c rmdir）。
+//     "ls .worktrees*"：macOS 連結驗證與殘留檢查（對應 Test-Path .worktrees）。
+//     "node -p process.platform*"：OS 偵測，Windows／macOS 兩分支都需要。
+//   通用化補充 3 條：
+//     "cp *"：環境檔複製的 macOS 對應指令（搭配 "Copy-Item *"，同受 orchestrator.md
+//       步驟 2 的用途限制）。
+//     "pnpm *"／"yarn *"：install 依賴策略需在 worktree 內執行設定檔指定的安裝指令；
+//       "npm ci*" 保留涵蓋 npm 專案，pnpm／yarn 專案的安裝指令由這兩個前綴涵蓋。
+// 規則順序沿用 V2「寬規則在前、具體規則在後」（last match wins）：
+//   subagent 與 shell 皆以 "*" 起手（deny／ask——注意 orchestrator 的白名單外是 ask，
+//   與 reviewer 的 deny 不同），白名單在其後逐一覆寫；"git branch -D*"（ask）與
+//   "git worktree remove*"（ask）必須列在對應 allow 之後才會生效。
+const orchestratorPermissions: AgentDef["permissions"] = [
+  // 原版非 bash 區塊：edit／question／skill／task 逐條機械轉換
+  // （task→subagent，白名單兩條 allow 改用本 plugin 的斜線 agent ID）。
+  { action: "edit", resource: "*", effect: "deny" },
+  { action: "question", resource: "*", effect: "allow" },
+  { action: "skill", resource: "*", effect: "deny" },
+  { action: "subagent", resource: "*", effect: "deny" },
+  { action: "subagent", resource: "frontend-dev/developer", effect: "allow" },
+  { action: "subagent", resource: "frontend-dev/reviewer", effect: "allow" },
+  // 原版 bash 區塊（V2 為 shell）：白名單外一律 ask（原版起手即 ask）。
+  { action: "shell", resource: "*", effect: "ask" },
+  // git 白名單：原版順序逐條保留（讀取類 allow；branch -D 與 worktree remove 為 ask；
+  // commit／merge ask、push deny 為原版收尾三條）。
+  { action: "shell", resource: "git status*", effect: "allow" },
+  { action: "shell", resource: "git diff*", effect: "allow" },
+  { action: "shell", resource: "git log*", effect: "allow" },
+  { action: "shell", resource: "git rev-parse*", effect: "allow" },
+  { action: "shell", resource: "git branch*", effect: "allow" },
+  { action: "shell", resource: "git branch -D*", effect: "ask" },
+  { action: "shell", resource: "git add*", effect: "allow" },
+  { action: "shell", resource: "git worktree*", effect: "allow" },
+  { action: "shell", resource: "git worktree remove*", effect: "ask" },
+  // 跨平台補充：OS 偵測是所有平台分支的第一步。
+  { action: "shell", resource: "node -p process.platform*", effect: "allow" },
+  // 依賴連結與路徑檢查：Windows 條目為原版逐條保留；ln -s／ls 為跨平台補充。
+  { action: "shell", resource: "New-Item -ItemType Junction*", effect: "allow" },
+  { action: "shell", resource: "ln -s *", effect: "allow" },
+  { action: "shell", resource: "Resolve-Path node_modules*", effect: "allow" },
+  { action: "shell", resource: "Test-Path .worktrees*", effect: "allow" },
+  { action: "shell", resource: "ls .worktrees*", effect: "allow" },
+  // 連結移除（兩步清除的第一步）：cmd /c rmdir 為原版保留；rm 為跨平台補充。
+  { action: "shell", resource: "cmd /c rmdir .worktrees*", effect: "allow" },
+  { action: "shell", resource: "rm .worktrees*", effect: "allow" },
+  // 環境檔複製：原版 "Copy-Item .env*" 通用化為 "Copy-Item *"（見上方註解），補 macOS "cp *"。
+  { action: "shell", resource: "Copy-Item *", effect: "allow" },
+  { action: "shell", resource: "cp *", effect: "allow" },
+  // 套件安裝（install 策略與 package.json 變更後的依賴重建）：npm ci 為原版保留，補 pnpm／yarn。
+  // pnpm／yarn 僅開放安裝子指令（install 前綴與裸 yarn，即 yarn install 簡寫），
+  // 避免涵蓋 publish 等非安裝操作；其他子指令落入 "*" ask 由使用者確認。行為層另有
+  // 「不得改用其他安裝指令」約束（orchestrator.md「developer 改動 package.json」節）。
+  { action: "shell", resource: "npm ci*", effect: "allow" },
+  { action: "shell", resource: "pnpm install*", effect: "allow" },
+  { action: "shell", resource: "yarn install*", effect: "allow" },
+  { action: "shell", resource: "yarn", effect: "allow" },
+  // 寫入類 git 操作：原版收尾三條（commit／merge ask、push deny）逐條保留。
+  { action: "shell", resource: "git commit*", effect: "ask" },
+  { action: "shell", resource: "git merge*", effect: "ask" },
+  { action: "shell", resource: "git push*", effect: "deny" },
+]
+
 export function defineAgents(baseDir: string): AgentDef[] {
   // baseDir 為「plugin 套件自身的 src 目錄」，由 index.ts 以 import.meta.dir 取得，
   // 用於解析 content/*.md 組 system prompt；不是掛載本 plugin 的專案目錄。
-  // reviewer 的 system 組裝順序：reviewer 內容 + "\n\n" + worktree 程序（程序在後），
-  // 因此 reviewer.md 內引用程序一律寫「依下述 worktree 程序」。
-  const reviewerMd = readFileSync(join(baseDir, "content", "reviewer.md"), "utf8")
+  // orchestrator 與 reviewer 的 system 組裝順序：agent 內容 + "\n\n" + worktree 程序
+  // （程序在後），因此這兩檔內引用程序一律寫「依下述 worktree 程序」。
+  // developer 只接收工作目錄，不組入程序（spec 3.2）。
   const worktreeMd = readFileSync(join(baseDir, "content", "worktree-procedures.md"), "utf8")
+  const orchestratorMd = readFileSync(join(baseDir, "content", "orchestrator.md"), "utf8")
+  const reviewerMd = readFileSync(join(baseDir, "content", "reviewer.md"), "utf8")
   return [
+    {
+      id: "frontend-dev/orchestrator",
+      description:
+        "協調開發與審核迴圈：詢問 worktree、派工給 developer、交 reviewer 審核、最多 3 輪",
+      mode: "primary",
+      system: orchestratorMd + "\n\n" + worktreeMd,
+      permissions: orchestratorPermissions,
+    },
     {
       id: "frontend-dev/developer",
       description: "負責實作新功能與修復 bug，由 orchestrator 呼叫，不自行 commit",
