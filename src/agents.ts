@@ -3,7 +3,7 @@
 //   probe（id "frontend-dev/probe"）：斜線 ID 註冊可行，原樣出現於 agent 清單，無需連字號 fallback。
 //   probe2（id "frontend-dev/probe2"）：以 baseDir 解析 content/*.md 的讀檔路徑可行，
 //     實測 system 為臨時檔內容 "probe-file-ok"，證實 import.meta.dir 指向套件 src/ 目錄。
-// reviewer／orchestrator 將於後續 task 擴充本檔的回傳內容，介面不變。
+// orchestrator 將於後續 task 擴充本檔的回傳內容，介面不變。
 
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -56,9 +56,90 @@ const developerPermissions: AgentDef["permissions"] = [
   { action: "shell", resource: "pnpm*", effect: "deny" },
 ]
 
+// reviewer 權限：由來源專案 V1 frontmatter「機械轉換」為 V2 規則清單，一條不少，
+// 另依 spec 5.3 補跨平台與通用化規則。V1→V2 action 對照：bash→shell、task→subagent、
+// edit／webfetch／skill→同名；無 resource 概念的 action 推定 resource 為 "*"。
+// 原版 frontmatter 共 29 條：edit／webfetch／skill／task 4 條 + bash 區塊 25 條
+// （"*": deny 起手 + allow 24 條：git 唯讀 10、審核 worktree 3、Windows 專屬 5、
+//   套件安裝與驗證 6）。
+// 轉換後共 36 條 = 機械轉換 29 條 + 跨平台補充 4 條 + 通用化補充 3 條：
+//   機械轉換 29 條中，2 條資源字串依「去敏感鐵則」通用化改寫（其餘逐字保留）：
+//     "Copy-Item .env*"→"Copy-Item *"：原版寫死環境檔名；通用化後環境檔依設定檔
+//       可為任意檔名，改為放寬前綴，並以 reviewer.md 唯讀鐵則明文約束其唯一用途。
+//     原版其中 1 條 npx 前綴的 resource 含來源專案測試框架名（指紋，不記錄於此），
+//       已通用化為 "npx *"：審核需執行設定檔指定的各種驗證指令，放寬為 npx 前綴。
+//   跨平台補充 4 條（spec 5.3／6 節；原版只有 Windows 指令，macOS 分支無對應白名單）：
+//     "ln -s *"：macOS 以 symlink 連結主工作區 node_modules（對應 New-Item Junction）。
+//     "rm .worktrees*"：macOS 兩步清除的第一步（只刪 symlink 本身；對應 cmd /c rmdir）。
+//     "ls .worktrees*"：macOS 連結驗證與殘留檢查（對應 Test-Path .worktrees）。
+//     "node -p process.platform*"：OS 偵測，Windows／macOS 兩分支都需要。
+//   通用化補充 3 條：
+//     "cp *"：環境檔複製的 macOS 對應指令（搭配 "Copy-Item *"；與 Copy-Item 同受
+//       reviewer.md 唯讀鐵則約束：僅限依設定檔環境檔清單複製到 worktree）。
+//     "pnpm *"／"yarn *"：install 策略需在 worktree 內執行設定檔指定的安裝指令，
+//       且 pnpm／yarn 專案的驗證指令（測試／lint／build）也由這兩個前綴涵蓋。
+// 放寬的 "Copy-Item *"／"cp *"／"npx *"／"pnpm *"／"yarn *" 屬較寬的 allow，
+// 以 reviewer.md 的唯讀鐵則（不得嘗試白名單以外的指令、複製僅限環境檔用途）
+// 在行為層補足約束。
+// 規則順序沿用 V2「寬規則在前、具體規則在後」（last match wins）：
+// shell 以 "*" deny 起手，其後 allow 白名單逐一覆寫。
+const reviewerPermissions: AgentDef["permissions"] = [
+  // 原版非 bash 區塊 4 條，逐條機械轉換（task→subagent）。
+  { action: "edit", resource: "*", effect: "deny" },
+  { action: "webfetch", resource: "*", effect: "deny" },
+  { action: "skill", resource: "*", effect: "deny" },
+  { action: "subagent", resource: "*", effect: "deny" },
+  // 原版 bash 區塊（V2 為 shell）："*": deny 起手。
+  { action: "shell", resource: "*", effect: "deny" },
+  // git 唯讀指令白名單：原版 10 條逐條保留。
+  { action: "shell", resource: "git diff*", effect: "allow" },
+  { action: "shell", resource: "git status*", effect: "allow" },
+  { action: "shell", resource: "git log*", effect: "allow" },
+  { action: "shell", resource: "git show*", effect: "allow" },
+  { action: "shell", resource: "git fetch*", effect: "allow" },
+  { action: "shell", resource: "git rev-parse*", effect: "allow" },
+  { action: "shell", resource: "git merge-base*", effect: "allow" },
+  { action: "shell", resource: "git ls-tree*", effect: "allow" },
+  { action: "shell", resource: "git cat-file*", effect: "allow" },
+  { action: "shell", resource: "git check-ignore*", effect: "allow" },
+  // 審核 worktree 專屬：原版 3 條逐條保留（僅允許 review- 前綴的 add／remove）。
+  { action: "shell", resource: "git worktree list*", effect: "allow" },
+  { action: "shell", resource: "git worktree add --detach .worktrees/review-*", effect: "allow" },
+  { action: "shell", resource: "git worktree remove --force .worktrees/review-*", effect: "allow" },
+  // 跨平台補充：OS 偵測是所有平台分支指令的第一步。
+  { action: "shell", resource: "node -p process.platform*", effect: "allow" },
+  // 依賴連結與路徑驗證：Windows 條目為原版逐條保留；macOS 條目為跨平台補充。
+  { action: "shell", resource: "New-Item -ItemType Junction*", effect: "allow" },
+  { action: "shell", resource: "ln -s *", effect: "allow" },
+  { action: "shell", resource: "Resolve-Path node_modules*", effect: "allow" },
+  { action: "shell", resource: "Test-Path .worktrees*", effect: "allow" },
+  { action: "shell", resource: "ls .worktrees*", effect: "allow" },
+  { action: "shell", resource: "cmd /c rmdir .worktrees*", effect: "allow" },
+  { action: "shell", resource: "rm .worktrees*", effect: "allow" },
+  // 環境檔複製：原版 "Copy-Item .env*" 通用化為 "Copy-Item *"（見上方註解），補 macOS "cp *"。
+  { action: "shell", resource: "Copy-Item *", effect: "allow" },
+  { action: "shell", resource: "cp *", effect: "allow" },
+  // 套件安裝與驗證指令：原版 6 條中 5 條逐字保留（npm ci／run lint／run build／
+  // npx eslint／npm test），另 1 條含來源專案測試框架指紋（不記錄於此），已通用化為
+  // "npx *"；另補 "pnpm *"／"yarn *"。npx／pnpm／yarn 僅用於設定檔載明的驗證與
+  // 安裝指令（行為層約束見 reviewer.md 唯讀鐵則）。
+  { action: "shell", resource: "npm ci*", effect: "allow" },
+  { action: "shell", resource: "npm run lint*", effect: "allow" },
+  { action: "shell", resource: "npm run build*", effect: "allow" },
+  { action: "shell", resource: "npx eslint*", effect: "allow" },
+  { action: "shell", resource: "npx *", effect: "allow" },
+  { action: "shell", resource: "npm test*", effect: "allow" },
+  { action: "shell", resource: "pnpm *", effect: "allow" },
+  { action: "shell", resource: "yarn *", effect: "allow" },
+]
+
 export function defineAgents(baseDir: string): AgentDef[] {
   // baseDir 為「plugin 套件自身的 src 目錄」，由 index.ts 以 import.meta.dir 取得，
   // 用於解析 content/*.md 組 system prompt；不是掛載本 plugin 的專案目錄。
+  // reviewer 的 system 組裝順序：reviewer 內容 + "\n\n" + worktree 程序（程序在後），
+  // 因此 reviewer.md 內引用程序一律寫「依下述 worktree 程序」。
+  const reviewerMd = readFileSync(join(baseDir, "content", "reviewer.md"), "utf8")
+  const worktreeMd = readFileSync(join(baseDir, "content", "worktree-procedures.md"), "utf8")
   return [
     {
       id: "frontend-dev/developer",
@@ -66,6 +147,13 @@ export function defineAgents(baseDir: string): AgentDef[] {
       mode: "subagent",
       system: readFileSync(join(baseDir, "content", "developer.md"), "utf8"),
       permissions: developerPermissions,
+    },
+    {
+      id: "frontend-dev/reviewer",
+      description: "唯讀的程式碼審核者，可審核工作區變更或指定 commit 範圍，輸出 VERDICT PASS/FAIL",
+      mode: "all",
+      system: reviewerMd + "\n\n" + worktreeMd,
+      permissions: reviewerPermissions,
     },
   ]
 }
