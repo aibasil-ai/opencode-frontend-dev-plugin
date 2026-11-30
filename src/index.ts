@@ -1,6 +1,6 @@
 import { Plugin } from "@opencode/plugin"
 import { defineAgents } from "./agents.js"
-import { workflowCommands } from "./commands.js"
+import { loadWorkflowCommands } from "./commands.js"
 
 export default Plugin.define({
   id: "frontend-dev",
@@ -22,7 +22,7 @@ export default Plugin.define({
     // 連同 files／agents／skills 附件原樣轉送，text 以 format 重組；
     // delivery（steer／queue）照指令呼叫時的傳遞方式原樣轉送。
     await ctx.command.transform((editor) => {
-      for (const c of workflowCommands) {
+      for (const c of loadWorkflowCommands(baseDir)) {
         editor.add({
           name: c.name,
           description: c.description,

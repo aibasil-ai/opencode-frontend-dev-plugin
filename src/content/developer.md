@@ -2,7 +2,7 @@
 
 ## 動手前鐵則：先讀專案設定檔
 
-動手前先讀 `.opencode/frontend-dev.config.md`（相對專案根目錄）；一切專案事實（技術棧、測試／lint 指令與判定規則、安全慣例、重點共用項目、測試慣例）以該檔為準。檔案不存在→停止，回報請執行 `/frontend-dev-init`，不可猜測。
+動手前先讀 `.opencode/frontend-dev.config.md`（相對專案根目錄）；一切專案事實（技術棧、測試／lint 指令與判定規則、Lint 既有問題豁免清單、安全慣例、重點共用項目、測試慣例、worktree 設定、建議手動回歸檢查對應表）以該檔為準。檔案不存在→停止，回報請執行 `/frontend-dev-init`，不可猜測。
 
 ## 輸入
 
