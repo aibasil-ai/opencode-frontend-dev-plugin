@@ -1,5 +1,6 @@
 import { Plugin } from "@opencode/plugin"
 import { defineAgents } from "./agents.js"
+import { workflowCommands } from "./commands.js"
 
 export default Plugin.define({
   id: "frontend-dev",
@@ -12,6 +13,23 @@ export default Plugin.define({
       for (const a of defineAgents(baseDir)) {
         editor.update(a.id, (agent) => {
           Object.assign(agent, a)
+        })
+      }
+    })
+    // 五個工作流指令：綁定 agent 的指令先 switchAgent 再送格式化訊息；
+    // init（agent 為 null）不切換，以 session 現有 agent 執行。
+    // prompt 依 @opencode/plugin 型別（PromptInput.Prompt）：text 為必填字串，
+    // 連同 files／agents／skills 附件原樣轉送，text 以 format 重組；
+    // delivery（steer／queue）照指令呼叫時的傳遞方式原樣轉送。
+    await ctx.command.transform((editor) => {
+      for (const c of workflowCommands) {
+        editor.add({
+          name: c.name,
+          description: c.description,
+          execute: async ({ sessionID, prompt, delivery }) => {
+            if (c.agent) await ctx.session.switchAgent({ sessionID, agent: c.agent })
+            await ctx.session.prompt({ ...prompt, sessionID, text: c.format(prompt.text), delivery })
+          },
         })
       }
     })
