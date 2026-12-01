@@ -2,7 +2,7 @@
 
 > **English brief:** An OpenCode plugin that packages a multi-agent development workflow — a developer agent implements, a read-only reviewer agent audits, and an orchestrator coordinates the implement → review → revise loop — for any frontend project, with git worktree isolation, regression safeguards, and human-approved commits.
 >
-> Install in two steps: `opencode plugin add github:<GitHub帳號>/opencode-frontend-dev-plugin`, then run `/frontend-dev-init` inside your project.
+> Install in two steps: `opencode plugin add github:aibasil-ai/opencode-frontend-dev-plugin`, then run `/frontend-dev-init` inside your project.
 >
 > For OpenCode V2 users on Windows and macOS who want their AI coding agents to follow a disciplined, review-driven process.
 
@@ -21,10 +21,10 @@
 1. 安裝 plugin：
 
    ```bash
-   opencode plugin add github:<GitHub帳號>/opencode-frontend-dev-plugin
+   opencode plugin add github:aibasil-ai/opencode-frontend-dev-plugin
    ```
 
-   > `<GitHub帳號>` 為佔位文字，請以實際 GitHub 帳號名替換。想讓 plugin 自動跟版，可在安裝時加上 `#main`：`opencode plugin add github:<GitHub帳號>/opencode-frontend-dev-plugin#main`。
+   > 想讓 plugin 自動跟版，可在安裝時加上 `#main`：`opencode plugin add github:aibasil-ai/opencode-frontend-dev-plugin#main`。
 
 2. 在你的專案內執行 `/frontend-dev-init`，校對它生成的設定檔（`.opencode/frontend-dev.config.md`）後即完成安裝。
 
@@ -84,5 +84,3 @@
 ## License
 
 MIT — 詳見 [`LICENSE`](LICENSE)。
-
-> **發佈前提醒**：`LICENSE` 的 `<版權人>` 與本 README 的 `<GitHub帳號>` 皆為佔位文字，公開發佈前請替換為實際值。
