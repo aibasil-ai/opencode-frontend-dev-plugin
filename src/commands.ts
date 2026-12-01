@@ -1,7 +1,7 @@
 // 工作流指令定義：五個指令的註冊資料（名稱、描述、綁定 agent、訊息文字）。
-// 訊息內容對照來源專案的指令檔（dev／fix／review／review-fix）逐字翻譯結構，
+// 訊息內容對照工作流範本的指令定義（dev／fix／review／review-fix）逐字翻譯結構，
 // 均為通用文字、無專案指紋，沿用原文；指令名依 spec 3.1 改 frontend-dev 前綴。
-// frontend-dev-init 為本 plugin 新增（來源專案無對應指令）：
+// frontend-dev-init 為本 plugin 新增（範本無對應指令）：
 //   agent 為 null 表示不切換 agent、以 session 現有 agent 執行；
 //   format 讀入 content/config-template.md 全文（第一部分精靈執行指引＋
 //   第二部分設定檔骨架範本）送進 session，執行的 agent 依指引生成

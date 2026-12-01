@@ -48,7 +48,7 @@
 
 **選「要」**：
 
-1. 由任務描述產生英文小寫連字號的 `<slug>`（例如「匯出對話紀錄按鈕」→ `export-chat-history`）。
+1. 由任務描述產生英文小寫連字號的 `<slug>`（例如「匯出報表按鈕」→ `export-report-button`）。
 2. 命名：
    - `dev` 模式：分支 `feature/<slug>`，目錄 `.worktrees/feature-<slug>`。
    - `fix` 模式：分支 `fix/<slug>`，目錄 `.worktrees/fix-<slug>`。

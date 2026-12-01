@@ -20,7 +20,7 @@ export interface AgentDef {
   }>
 }
 
-// developer 權限：由來源專案 V1 frontmatter「機械轉換」為 V2 規則清單，一條不少。
+// developer 權限：由工作流範本的 V1 權限宣告「機械轉換」為 V2 規則清單，一條不少。
 // 原版規則數共 23 條，逐類清點（審查時以本清單對照原版）：
 //   edit: allow        → 1 條（edit / "*" / allow）
 //   skill: deny        → 1 條（skill / "*" / deny）
@@ -56,7 +56,7 @@ const developerPermissions: AgentDef["permissions"] = [
   { action: "shell", resource: "pnpm*", effect: "deny" },
 ]
 
-// reviewer 權限：由來源專案 V1 frontmatter「機械轉換」為 V2 規則清單，一條不少，
+// reviewer 權限：由工作流範本的 V1 權限宣告「機械轉換」為 V2 規則清單，一條不少，
 // 另依 spec 5.3 補跨平台與通用化規則。V1→V2 action 對照：bash→shell、task→subagent、
 // edit／webfetch／skill→同名；無 resource 概念的 action 推定 resource 為 "*"。
 // 原版 frontmatter 共 29 條：edit／webfetch／skill／task 4 條 + bash 區塊 25 條
@@ -66,7 +66,7 @@ const developerPermissions: AgentDef["permissions"] = [
 //   機械轉換 29 條中，2 條資源字串依「去敏感鐵則」通用化改寫（其餘逐字保留）：
 //     "Copy-Item .env*"→"Copy-Item *"：原版寫死環境檔名；通用化後環境檔依設定檔
 //       可為任意檔名，改為放寬前綴，並以 reviewer.md 唯讀鐵則明文約束其唯一用途。
-//     原版其中 1 條 npx 前綴的 resource 含來源專案測試框架名（指紋，不記錄於此），
+//     原版其中 1 條 npx 前綴的 resource 綁定特定測試框架指令（框架專屬、不利通用），
 //       已通用化為 "npx *"：審核需執行設定檔指定的各種驗證指令，放寬為 npx 前綴。
 //   跨平台補充 4 條（spec 5.3／6 節；原版只有 Windows 指令，macOS 分支無對應白名單）：
 //     "ln -s *"：macOS 以 symlink 連結主工作區 node_modules（對應 New-Item Junction）。
@@ -120,7 +120,7 @@ const reviewerPermissions: AgentDef["permissions"] = [
   { action: "shell", resource: "Copy-Item *", effect: "allow" },
   { action: "shell", resource: "cp *", effect: "allow" },
   // 套件安裝與驗證指令：原版 6 條中 5 條逐字保留（npm ci／run lint／run build／
-  // npx eslint／npm test），另 1 條含來源專案測試框架指紋（不記錄於此），已通用化為
+  // npx eslint／npm test），另 1 條綁定特定測試框架指令（框架專屬、不利通用），已通用化為
   // "npx *"；另補 "pnpm *"／"yarn *"。npx／pnpm／yarn 僅用於設定檔載明的驗證與
   // 安裝指令（行為層約束見 reviewer.md 唯讀鐵則）。
   { action: "shell", resource: "npm ci*", effect: "allow" },
@@ -133,7 +133,7 @@ const reviewerPermissions: AgentDef["permissions"] = [
   { action: "shell", resource: "yarn *", effect: "allow" },
 ]
 
-// orchestrator 權限：由來源專案 V1 frontmatter「機械轉換」為 V2 規則清單，一條不少，
+// orchestrator 權限：由工作流範本的 V1 權限宣告「機械轉換」為 V2 規則清單，一條不少，
 // 另依 spec 5.3／6 節補跨平台與通用化規則。V1→V2 action 對照：bash→shell、task→subagent、
 // edit／skill→同名。
 // question 處理結論：V2 內建 question 工具即以「question」為權限 action（官方 V2 文件
