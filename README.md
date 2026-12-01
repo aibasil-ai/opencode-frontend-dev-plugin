@@ -30,6 +30,20 @@
 
 更新已安裝的 plugin：`opencode plugin update`。
 
+### 專案層安裝（團隊）
+
+上面兩步是**全域安裝**（裝一次、你所有專案都載入）。團隊專案建議改用**專案層載入**：把 plugin 列在專案的 `opencode.json`（或 `.opencode/opencode.json`），檔案隨專案進版控，成員 clone 後自動載入，不需各自安裝：
+
+```jsonc
+{
+  "plugins": ["github:aibasil-ai/opencode-frontend-dev-plugin"]
+}
+```
+
+搭配把設定檔 `.opencode/frontend-dev.config.md` 一併進版控，成員 clone 專案的當下就具備完整工作流（agents、指令、專案設定），**連 `/frontend-dev-init` 都不需要跑**——只有專案技術棧或基準判定規則變動時才由維護者重新校對設定檔。
+
+> 版本鎖定：想讓成員環境一致，可指定分支或版本（如 `github:aibasil-ai/opencode-frontend-dev-plugin#main`）；未指定的 bare 形式安裝後停留在當時抓到的版本，更新由維護者變更設定後 commit。
+
 ## 指令
 
 | 指令 | 用途 |
